@@ -1,85 +1,74 @@
-# webscrapingboib
+# BOIB reader
 
-A Node.js/TypeScript project for scraping, processing, and emailing information from BOIB PDFs.
+The BOIB is the official bulletin of the Balearic Islands. The government of the
+islands publishes its laws, subsidies and decisions there. Each issue has dozens
+of documents, and most of them do not matter to you.
 
-📖 **Documentation**
-- [Architecture](ARCHITECTURE.md) — Layer design, data flow, ADRs, extension patterns
-- [Contributing](CONTRIBUTING.md) — Setup, workflow, conventions, testing
-- [Security](SECURITY.md) — Threat model, mitigations, operator checklist
+This tool reads each new issue and emails you only the documents that match your
+keywords, for example new subsidies for solar energy. It also warns you when the
+name of a customer is in one of them.
 
-## Quick Start
+![On the left, a page of issue 167 of the bulletin. On the right, the email: a short list of the documents that match, each with a link to the PDF and to the web page.](docs/email.webp)
+
+## How it works
+
+1. **It finds new issues.** It reads the RSS feed of the bulletin and remembers
+   the issues it has already read. After a break of a few days, it reads all the
+   issues it missed, the oldest first.
+2. **It checks every document.** It compares each title with your keywords.
+   Capital letters and accents do not matter: `energia` also finds "Energía".
+3. **It looks for customers.** It searches the tables of the matching documents
+   for the names on your list, such as a table of approved subsidies.
+4. **It sends one email.** The email has a link to each document, the PDF files,
+   and a warning at the top when it found a customer.
+
+## Try it
+
+You need Node.js 22.13 or newer and pnpm 11.
 
 ```bash
 pnpm install
-cp .env.template .env    # Edit with your credentials
+cp .env.template .env   # then fill in the settings below
 pnpm start
 ```
 
-## Features
+Email is off at first. The tool then says how many documents match, and saves
+their PDF files in `BOIBpdfs/`. So you can try your keywords before anybody gets
+an email.
 
-- Scrapes and processes BOIB PDF files stored in `BOIBpdfs/`
-- Searches for specific keywords in PDFs (configurable via `.env`)
-- Associates results with customers (configurable via `.env`)
-- Sends email notifications using Zoho SMTP
+`pnpm start` reads the bulletin once and stops. Start it from a scheduler, such as
+cron, to get an email for each new issue. `pnpm try` forgets what was read and
+starts again with the latest issue.
 
-## Directory Structure
+## Settings
 
-```
-src/
-  main.ts                    — Entry point (~20 lines)
-  config/
-    environment.ts           — .env loader + validation → typed AppConfig
-    constants.ts             — URLs, month names, timeouts, sizes
-  domain/
-    models/boib.ts           — Data models: BoibState, SectionLink, DocListItem
-    parsers/boibParser.ts    — HTML → structured data (pure functions)
-    matchers/
-      keywordMatcher.ts      — Filter docs by keywords (pure)
-      customerMatcher.ts     — Find customer names in HTML tables (pure)
-  infrastructure/
-    http/client.ts           — Axios with retry + URL whitelist
-    storage/
-      fileSystem.ts          — JSON R/W, PDF magic byte validation
-      paths.ts               — Path sanitization, folder naming
-    email/
-      transport.ts           — Nodemailer transport factory
-      template.ts            — Email body composition
-    logger.ts                — Console + ora spinner abstraction
-  application/
-    pipeline.ts              — Error handling wrapper
-    useCases/scrapeBoib.ts   — Full workflow orchestration
+| Variable                     | Needed | What it does                                                                                             |
+| ---------------------------- | ------ | -------------------------------------------------------------------------------------------------------- |
+| `WORDSTOSEARCH`              | yes    | Keywords, separated by commas. One is enough for a match. Put `+` before words that must all be there      |
+| `ZOHO_USER`, `ZOHO_PASSWORD` | yes    | The Zoho mailbox that sends the email. While email is off, any value works                                |
+| `SEND_EMAIL`                 | no     | `true` sends the email. The default is `false`                                                           |
+| `RECIPIENTS`                 | no     | The addresses that get the email, separated by commas                                                    |
+| `CUSTOMERS`                  | no     | The names to look for, separated by commas                                                               |
+| `NOTIFY_NO_MATCH`            | no     | `true` also sends a short email when there is no new issue                                                |
 
-tests/                       — Vitest test suite
-BOIBpdfs/                    — Downloaded PDFs organized by date
-```
+## How it is built
 
-## Development Commands
+Node.js, TypeScript, Cheerio, Axios and Nodemailer, with tests in Vitest.
 
-| Command | Purpose |
-|---|---|
-| `pnpm typecheck` | TypeScript type check |
-| `pnpm build` | Compile to `dist/` |
-| `pnpm test` | Run Vitest suite |
-| `pnpm test:watch` | Tests in watch mode |
-| `pnpm coverage` | Tests with coverage report |
-| `pnpm audit` | Security audit |
-| `pnpm start` | Compile and run |
-| `pnpm dev` | Compile and watch for changes |
+- **The rules stand alone.** The code that reads the pages and compares the words
+  uses no network, no files and no email. So it is easy to test.
+- **It opens only the official website.** It saves a file only when it is a real
+  PDF of at most 50 MB, and only inside its own folder.
+- **Every pull request is checked:** types, style, tests, build, unused code,
+  secrets, and packages with known security problems.
 
-## Environment Variables
+## Documentation
 
-See `.env.template` for all available variables.
-
-| Variable | Required | Purpose |
-|---|---|---|---|
-| `ZOHO_USER` | Yes | SMTP login email |
-| `ZOHO_PASSWORD` | Yes | SMTP password |
-| `WORDSTOSEARCH` | Yes | Comma-separated search keywords |
-| `CUSTOMERS` | No | Comma-separated customer names to match in HTML tables |
-| `RECIPIENTS` | No | Comma-separated email recipients |
-| `SEND_EMAIL` | No | Set to `true` to enable email (default: `false`) |
-| `NOTIFY_NO_MATCH` | No | Set to `true` to receive notification when no new BOIB is available |
+- [ARCHITECTURE.md](ARCHITECTURE.md): the layers, the way of the data, and why it
+  is built like this
+- [CONTRIBUTING.md](CONTRIBUTING.md): commands, tests and conventions
+- [SECURITY.md](SECURITY.md): what can go wrong, and what to check before you run it
 
 ## License
 
-MIT
+[MIT](LICENSE.md)
